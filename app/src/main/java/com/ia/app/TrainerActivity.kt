@@ -15,6 +15,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.ia.core.NovaModel
 import com.ia.core.TinyModel
 import com.ia.memory.MemoryStore
 import java.io.File
@@ -29,6 +30,9 @@ class TrainerActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var question: EditText
     private var model: TinyModel? = null
+    private var nova: NovaModel? = null
+    private var useNova = false
+    private val novaFile by lazy { File(filesDir, "nova.bin") }
     private val locked = ArrayList<Button>()
 
     @Volatile
@@ -52,6 +56,7 @@ class TrainerActivity : Activity() {
             addView(button("Detener", false) { training = false })
             addView(question)
             addView(button("Preguntar") { ask() })
+            addView(button("Importar nova.bin") { pick(Intent.ACTION_OPEN_DOCUMENT, 3) })
             addView(button("Exportar modelo") { pick(Intent.ACTION_CREATE_DOCUMENT, 1) })
             addView(button("Importar modelo") { pick(Intent.ACTION_OPEN_DOCUMENT, 2) })
             addView(button("Borrar modelo") { confirmDelete() })
@@ -71,6 +76,35 @@ class TrainerActivity : Activity() {
             runCatching { model = file.inputStream().use { TinyModel.load(it) } }
                 .onSuccess { say("Modelo cargado.") }
                 .onFailure { say("No se pudo cargar el modelo: ${it.message}") }
+        }
+        if (novaFile.exists()) loadNova(null)
+    }
+
+    private fun loadNova(uri: Uri?) {
+        busy(true)
+        say("Cargando nova.bin...")
+        thread {
+            val result = runCatching {
+                if (uri == null) {
+                    novaFile.inputStream().use { NovaModel.load(it) }
+                } else {
+                    val temporary = File(filesDir, "nova.tmp")
+                    contentResolver.openInputStream(uri)!!.use { input ->
+                        temporary.outputStream().use { input.copyTo(it) }
+                    }
+                    val loaded = temporary.inputStream().use { NovaModel.load(it) }
+                    check(temporary.renameTo(novaFile)) { "No se pudo guardar" }
+                    loaded
+                }
+            }
+            runOnUiThread {
+                busy(false)
+                result.onSuccess {
+                    nova = it
+                    useNova = true
+                    say("Nova cargada. Ya puedes preguntarle.")
+                }.onFailure { say("Error: ${it.message}") }
+            }
         }
     }
 
@@ -119,6 +153,7 @@ class TrainerActivity : Activity() {
         }
         val current = model ?: TinyModel.create(text)
         model = current
+        useNova = false
         training = true
         busy(true)
         say("Entrenando...")
@@ -146,15 +181,25 @@ class TrainerActivity : Activity() {
     }
 
     private fun ask() {
-        val current = model
+        val own = model
+        val imported = if (useNova) nova else null
         val text = question.text.toString().trim()
-        if (current == null) {
+        if (own == null && imported == null) {
             say("Primero entrena o importa un modelo.")
             return
         }
         if (text.isEmpty()) return
         question.text.clear()
-        say("Tú: $text\nTu IA: ${current.answer(text)}")
+        busy(true)
+        say("Tú: $text")
+        thread {
+            val result = runCatching { imported?.answer(text) ?: own!!.answer(text) }
+            runOnUiThread {
+                busy(false)
+                result.onSuccess { say("${if (imported != null) "Nova" else "Tu IA"}: $it") }
+                    .onFailure { say("Error: ${it.message}") }
+            }
+        }
     }
 
     private fun pick(action: String, code: Int) {
@@ -173,6 +218,10 @@ class TrainerActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri: Uri = data?.data ?: return
         if (resultCode != RESULT_OK) return
+        if (requestCode == 3) {
+            loadNova(uri)
+            return
+        }
         runCatching {
             if (requestCode == 1) {
                 contentResolver.openOutputStream(uri, "wt")!!.use { model!!.save(it) }
@@ -181,6 +230,7 @@ class TrainerActivity : Activity() {
                 val loaded = contentResolver.openInputStream(uri)!!.use { TinyModel.load(it) }
                 save(loaded)
                 model = loaded
+                useNova = false
                 "Modelo importado."
             }
         }.onSuccess { say(it) }.onFailure { say("Error: ${it.message}") }
@@ -191,7 +241,10 @@ class TrainerActivity : Activity() {
             .setMessage("¿Borrar tu modelo?")
             .setPositiveButton("Borrar") { _, _ ->
                 file.delete()
+                novaFile.delete()
                 model = null
+                nova = null
+                useNova = false
                 say("Modelo borrado.")
             }
             .setNegativeButton("Cancelar", null)
