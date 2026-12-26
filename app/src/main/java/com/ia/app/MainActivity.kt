@@ -20,6 +20,7 @@ import com.ia.brain.GeminiBrain
 import com.ia.core.Brain
 import com.ia.core.Message
 import com.ia.core.Question
+import com.ia.core.Reasoner
 import com.ia.memory.MemoryStore
 import com.ia.research.Source
 import java.io.File
@@ -256,7 +257,8 @@ class MainActivity : Activity() {
         val history = memory.recentMessages(10) + question
         val knowledge = memory.recall(text).joinToString("\n").take(2000)
         val direct = !teacher && material.isEmpty()
-        val stored = if (direct) memory.known(text) else null
+        val reasoned = if (direct) Reasoner.solve(text, memory.facts()) else null
+        val stored = reasoned ?: if (direct) memory.known(text) else null
         if (stored != null) {
             val answer = Message("model", stored)
             show(question)
@@ -264,7 +266,7 @@ class MainActivity : Activity() {
             memory.addMessage(question)
             memory.addMessage(answer)
             show(answer)
-            chat.append("(memoria)\n\n")
+            chat.append(if (reasoned != null) "(razonado)\n\n" else "(memoria)\n\n")
             if (settings.speak) voice?.speak(stored.take(3500), TextToSpeech.QUEUE_FLUSH, null, "reply")
             return
         }
@@ -317,6 +319,13 @@ class MainActivity : Activity() {
                     memory.addMessage(question)
                     memory.addMessage(answer)
                     if (teacher) memory.learn("$text\n$reply", "gemini")
+                    val followUp = setOf("eso", "ese", "esa", "mejor", "otro", "otra", "mas", "entonces", "ejemplo", "tambien")
+                    val words = Question.keywords(text)
+                    if (direct && source == "gemini" && Question.asks(text) && !Question.personal(text) &&
+                        words.isNotEmpty() && words.none { it in followUp }
+                    ) {
+                        memory.learnNew("$text\n$reply", "gemini")
+                    }
                     if (material.isNotEmpty() && source == "gemini") memory.learn("$text\n$reply", "síntesis")
                     show(answer)
                     chat.append("($source)\n\n")
