@@ -39,7 +39,7 @@ class BrowserActivity : Activity() {
                 request.url.scheme != "https"
 
             override fun onPageFinished(view: WebView, url: String) {
-                wait(2500)
+                planNext(2500)
             }
         }
         web.setOnTouchListener { _, event ->
@@ -80,10 +80,10 @@ class BrowserActivity : Activity() {
 
     private fun open(address: String) {
         web.loadUrl(address)
-        wait(20000)
+        planNext(20000)
     }
 
-    private fun wait(millis: Long) {
+    private fun planNext(millis: Long) {
         handler.removeCallbacks(step)
         if (automatic) handler.postDelayed(step, millis)
     }
