@@ -65,6 +65,11 @@ class MemoryStore(context: Context) : SQLiteOpenHelper(context, "memory.db", nul
         }
     }
 
+    fun facts(): List<String> =
+        readableDatabase.rawQuery("SELECT content FROM knowledge WHERE source = 'usuario'", null).use {
+            buildList { while (it.moveToNext()) add(it.getString(0)) }
+        }
+
     fun known(text: String): String? {
         val wanted = Question.keywords(text)
         if (!Question.asks(text) || wanted.isEmpty()) return null
