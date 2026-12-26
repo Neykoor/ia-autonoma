@@ -27,7 +27,6 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":memory"))
     implementation(project(":brain"))
-    implementation(project(":local"))
     implementation(project(":research"))
     implementation(project(":control"))
     implementation(project(":sandbox"))
