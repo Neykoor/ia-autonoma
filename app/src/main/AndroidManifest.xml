@@ -30,6 +30,11 @@
             android:name=".BrowserActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+        <activity
+            android:name=".TrainerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize" />
         <service
             android:name=".ResearchJob"
             android:exported="false"
