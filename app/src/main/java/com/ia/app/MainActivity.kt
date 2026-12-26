@@ -134,9 +134,14 @@ class MainActivity : Activity() {
                 text = label()
             }
         }
+        val trainer = Button(this).apply {
+            text = "Crear mi IA"
+            setOnClickListener { startActivity(Intent(this@MainActivity, TrainerActivity::class.java)) }
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(config)
+            addView(trainer)
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(input)
             addView(send)
