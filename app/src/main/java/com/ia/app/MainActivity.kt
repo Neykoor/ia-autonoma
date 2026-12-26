@@ -18,9 +18,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.ia.brain.GeminiBrain
 import com.ia.core.Brain
+import com.ia.core.Dialogue
 import com.ia.core.Message
 import com.ia.core.Question
 import com.ia.core.Reasoner
+import com.ia.core.Study
 import com.ia.memory.MemoryStore
 import com.ia.research.Source
 import java.io.File
@@ -35,6 +37,8 @@ class MainActivity : Activity() {
     private lateinit var send: Button
 
     private var voice: TextToSpeech? = null
+    @Volatile
+    private var chatting = false
     private val phone by lazy { PhoneControl(this) { show(Message("model", it)) } }
 
     private val coder by lazy {
@@ -97,6 +101,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        chatting = false
         voice?.shutdown()
         super.onDestroy()
     }
@@ -182,8 +187,14 @@ class MainActivity : Activity() {
             input.text.clear()
             return
         }
+        if (text == "/parar") {
+            chatting = false
+            input.text.clear()
+            return
+        }
         when {
             !send.isEnabled -> return
+            text == "/charla" || text.startsWith("/charla ") -> converse(text.removePrefix("/charla").trim())
             text.startsWith("/programa ") -> program(text.removePrefix("/programa ").trim())
             text.startsWith("/js ") -> {
                 input.text.clear()
@@ -199,6 +210,11 @@ class MainActivity : Activity() {
                 show(Message("model", "Recuerdos borrados: $count"))
                 input.text.clear()
             }
+            text.startsWith("/estudia ") -> {
+                study(text.removePrefix("/estudia ").trim())
+                show(Message("model", "Voy a estudiar eso."))
+                input.text.clear()
+            }
             text.startsWith("/profesor ") -> ask(text.removePrefix("/profesor ").trim(), teacher = true)
             text.startsWith("/vigila ") || text.startsWith("/dejar ") -> watch(text)
             text.startsWith("/investiga ") -> browse(text, "query", text.removePrefix("/investiga ").trim())
@@ -209,6 +225,74 @@ class MainActivity : Activity() {
                 input.text.clear()
             }
             else -> ask(text)
+        }
+    }
+
+    private fun converse(topic: String) {
+        val token = settings.token
+        if (token.isEmpty()) {
+            show(Message("model", "Pon el token de Gemini en Ajustes."))
+            return
+        }
+        if (chatting) return
+        chatting = true
+        input.text.clear()
+        chat.append("Plática con Gemini. Escribe /parar para detenerla.\n\n")
+        val brain = LimitedBrain(GeminiBrain(token, settings.model), quota)
+        val replies = memory.learned("respuesta").filter { "\n" in it }
+            .associate { Dialogue.key(it.substringBefore("\n")) to it.substringAfter("\n") }
+        val meanings = memory.learned("significado").map { it.substringBefore("\n") }
+        val dialogue = Dialogue(topic, replies, meanings)
+        thread {
+            val result = runCatching {
+                val history = mutableListOf<Message>()
+                var line = dialogue.open()
+                var turns = 0
+                while (chatting && turns < 10) {
+                    val said = line
+                    runOnUiThread { say(settings.name, said) }
+                    history.add(Message("user", said))
+                    val reply = brain.reply(Dialogue.system, history)
+                    history.add(Message("model", reply))
+                    val turn = dialogue.hear(reply)
+                    turn.meaning?.let {
+                        memory.learnNew("${it.first}\n${it.second}", "significado")
+                        memory.learnNew("¿Qué significa ${it.first}?\n${it.second}", "gemini")
+                    }
+                    turn.response?.let { memory.learnNew("${it.first}\n${it.second}", "respuesta") }
+                    turn.facts.forEach { memory.learnNew(it, "maestro") }
+                    runOnUiThread { say("Gemini", turn.spoken) }
+                    turns++
+                    Thread.sleep(4000)
+                    line = dialogue.next()
+                }
+            }
+            runOnUiThread {
+                chatting = false
+                result.onSuccess { say(settings.name, "Terminamos la plática.") }
+                    .onFailure { say(settings.name, "Se cortó la plática: ${it.message?.take(120)}") }
+            }
+        }
+    }
+
+    private fun say(author: String, text: String) {
+        chat.append("$author: $text\n\n")
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    private fun study(topic: String) {
+        val token = settings.token
+        if (token.isEmpty() || topic.isEmpty()) return
+        val brain = LimitedBrain(GeminiBrain(token, settings.model), quota)
+        thread {
+            val result = runCatching { Study.parse(brain.reply(Study.system, listOf(Message("user", topic)))) }
+            runOnUiThread {
+                result.onSuccess { lesson ->
+                    val answers = lesson.answers.count { memory.learnNew("${it.first}\n${it.second}", "gemini") }
+                    val facts = lesson.facts.count { memory.learnNew(it, "maestro") }
+                    chat.append("(estudié: $answers respuestas y $facts hechos nuevos)\n\n")
+                }.onFailure { chat.append("(no pude estudiar: ${it.message?.take(120)})\n\n") }
+            }
         }
     }
 
@@ -257,8 +341,9 @@ class MainActivity : Activity() {
         val history = memory.recentMessages(10) + question
         val knowledge = memory.recall(text).joinToString("\n").take(2000)
         val direct = !teacher && material.isEmpty()
-        val reasoned = if (direct) Reasoner.solve(text, memory.facts()) else null
-        val stored = reasoned ?: if (direct) memory.known(text) else null
+        val remembered = if (direct) memory.known(text) else null
+        val reasoned = if (direct && remembered == null) Reasoner.solve(text, memory.facts()) else null
+        val stored = remembered ?: reasoned
         if (stored != null) {
             val answer = Message("model", stored)
             show(question)
@@ -324,7 +409,7 @@ class MainActivity : Activity() {
                     if (direct && source == "gemini" && Question.asks(text) && !Question.personal(text) &&
                         words.isNotEmpty() && words.none { it in followUp }
                     ) {
-                        memory.learnNew("$text\n$reply", "gemini")
+                        if (memory.learnNew("$text\n$reply", "gemini")) study(text)
                     }
                     if (material.isNotEmpty() && source == "gemini") memory.learn("$text\n$reply", "síntesis")
                     show(answer)
