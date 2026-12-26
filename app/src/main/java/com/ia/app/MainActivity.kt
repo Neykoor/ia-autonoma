@@ -26,6 +26,7 @@ import com.ia.core.Study
 import com.ia.memory.MemoryStore
 import com.ia.research.Source
 import java.io.File
+import java.io.IOException
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
@@ -37,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var send: Button
 
     private var voice: TextToSpeech? = null
+    private val local by lazy { LocalBrain(applicationContext) }
     @Volatile
     private var chatting = false
     private val phone by lazy { PhoneControl(this) { show(Message("model", it)) } }
@@ -386,10 +388,15 @@ class MainActivity : Activity() {
                 runCatching {
                     checkNotNull(brain) { "Falta el token de Gemini" }.reply(system, history) to "gemini"
                 }.getOrElse { error ->
+                    val offline = error is IOException || brain == null
+                    val own = if (direct && offline) local.answer(text) else null
                     when {
                         teacher -> throw error
-                        researchable -> "INVESTIGAR: $text" to "gemini"
+                        own != null -> own
+                        researchable && !offline -> "INVESTIGAR: $text" to "gemini"
                         material.isNotEmpty() -> "Sin Gemini, esto encontré:\n\n$material" to "internet"
+                        saved.isEmpty() && offline -> "Sin Internet no puedo contestar eso. " +
+                            "Entréname en Crear mi IA." to "sin conexión"
                         saved.isEmpty() -> throw error
                         else -> "Sin Gemini, esto es lo que tengo guardado:\n" +
                             saved.joinToString("\n\n") to "memoria"
