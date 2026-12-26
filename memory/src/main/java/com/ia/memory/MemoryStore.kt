@@ -66,7 +66,12 @@ class MemoryStore(context: Context) : SQLiteOpenHelper(context, "memory.db", nul
     }
 
     fun facts(): List<String> =
-        readableDatabase.rawQuery("SELECT content FROM knowledge WHERE source = 'usuario'", null).use {
+        readableDatabase.rawQuery("SELECT content FROM knowledge WHERE source IN ('usuario', 'maestro') ORDER BY source = 'maestro'", null).use {
+            buildList { while (it.moveToNext()) add(it.getString(0)) }
+        }
+
+    fun learned(source: String): List<String> =
+        readableDatabase.rawQuery("SELECT content FROM knowledge WHERE source = ?", arrayOf(source)).use {
             buildList { while (it.moveToNext()) add(it.getString(0)) }
         }
 
