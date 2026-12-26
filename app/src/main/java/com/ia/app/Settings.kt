@@ -25,14 +25,6 @@ class Settings(context: Context) {
         get() = prefs.getString("model", "gemini-flash-latest")!!
         set(value) = prefs.edit().putString("model", value).apply()
 
-    var mode: String
-        get() = prefs.getString("mode", "auto")!!
-        set(value) = prefs.edit().putString("mode", value).apply()
-
-    var localModel: String
-        get() = prefs.getString("localModel", "")!!
-        set(value) = prefs.edit().putString("localModel", value).apply()
-
     var speak: Boolean
         get() = prefs.getBoolean("speak", false)
         set(value) = prefs.edit().putBoolean("speak", value).apply()
