@@ -18,7 +18,20 @@ class CodeTask(
         "sin red, DOM ni módulos. La última expresión debe ser el resultado como texto. " +
         "Incluye comprobaciones que lancen un error si el resultado es incorrecto."
 
+    private val programs = activity.getSharedPreferences("programs", Activity.MODE_PRIVATE)
+
+    private fun key(task: String) = task.trim().lowercase().replace(Regex("\\s+"), " ")
+
     fun solve(task: String, brain: Brain, previous: String = "", attempt: Int = 1) {
+        val saved = if (previous.isEmpty()) programs.getString(key(task), null) else null
+        if (saved != null) {
+            report("Usando el programa que ya tengo guardado.")
+            execute(saved) {
+                programs.edit().remove(key(task)).apply()
+                solve(task, brain)
+            }
+            return
+        }
         busy(true)
         report("Escribiendo código (intento $attempt de 3)...")
         thread {
@@ -36,7 +49,7 @@ class CodeTask(
             activity.runOnUiThread {
                 busy(false)
                 result.onSuccess { code ->
-                    execute(code) { error ->
+                    execute(code, task) { error ->
                         if (attempt < 3) solve(task, brain, "$code\nError: $error", attempt + 1)
                     }
                 }.onFailure { report("Error: ${it.message}") }
@@ -44,7 +57,7 @@ class CodeTask(
         }
     }
 
-    fun execute(code: String, onError: (String) -> Unit = {}) {
+    fun execute(code: String, task: String? = null, onError: (String) -> Unit = {}) {
         AlertDialog.Builder(activity)
             .setTitle("¿Ejecutar este código?")
             .setMessage(code)
@@ -56,6 +69,7 @@ class CodeTask(
                         busy(false)
                         result.onSuccess {
                             memory.learnNew("Código que funcionó:\n$code", "código")
+                            if (task != null) programs.edit().putString(key(task), code).apply()
                             report("Resultado: $it")
                         }.onFailure {
                             val error = it.message.orEmpty().ifEmpty { "Tiempo agotado" }.take(600)
