@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.ia.core.Message
+import com.ia.core.Question
 import com.ia.core.SearchQuery
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,6 +63,27 @@ class MemoryStore(context: Context) : SQLiteOpenHelper(context, "memory.db", nul
                 while (it.moveToNext()) add(describe(it.getString(0), it.getString(1), it.getLong(2)))
             }
         }
+    }
+
+    fun known(text: String): String? {
+        val wanted = Question.keywords(text)
+        if (!Question.asks(text) || wanted.isEmpty()) return null
+        val rows = readableDatabase.rawQuery(
+            "SELECT content, source, created FROM knowledge ORDER BY created DESC", null
+        ).use {
+            buildList { while (it.moveToNext()) add(Triple(it.getString(0), it.getString(1), it.getLong(2))) }
+        }
+        val fact = rows.firstOrNull { (content, source, _) ->
+            source == "usuario" && wanted.size >= 2 && Question.keywords(content).containsAll(wanted)
+        }
+        if (fact != null) return "Me dijiste: ${fact.first}"
+        val answer = rows.firstOrNull { (content, source, _) ->
+            val title = content.substringBefore("\n").removePrefix("/investiga ")
+            (source == "gemini" || source == "síntesis") && "\n" in content && Question.keywords(title) == wanted
+        } ?: return null
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(answer.third))
+        return answer.first.substringAfter("\n") +
+            "\n\nGuardado el $date. Para buscarlo de nuevo usa /investiga y el tema."
     }
 
     private fun describe(content: String, source: String, created: Long): String {
