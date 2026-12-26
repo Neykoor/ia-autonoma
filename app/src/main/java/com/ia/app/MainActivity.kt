@@ -84,10 +84,6 @@ class MainActivity : Activity() {
                 val count = memory.restore(data)
                 chat.text = ""
                 memory.recentMessages(30).forEach { show(it) }
-        intent.getStringExtra("topic")?.let {
-            intent.removeExtra("topic")
-            browse("/investiga $it", "query", it)
-        }
                 "Memoria restaurada: $count registros."
             } else {
                 contentResolver.openOutputStream(uri, "wt")!!.bufferedWriter().use { it.write(memory.export()) }
@@ -147,6 +143,10 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         memory.recentMessages(30).forEach { show(it) }
+        intent.getStringExtra("topic")?.let {
+            intent.removeExtra("topic")
+            browse("/investiga $it", "query", it)
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
