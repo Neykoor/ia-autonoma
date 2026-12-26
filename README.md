@@ -1,62 +1,52 @@
 # IA Autónoma para Android
 
+Asistente personal con memoria propia. Gemini razona y redacta; el conocimiento se guarda en el teléfono.
+
 ## Módulos
-- `app`: interfaz, ajustes y token cifrado con Android Keystore
+- `app`: interfaz, voz, navegador, ajustes y tareas periódicas
 - `core`: contrato `Brain` y utilidades
 - `memory`: SQLite con búsqueda de texto FTS4
 - `brain`: cliente de Gemini
+- `research`: modelo de las fuentes investigadas
+- `control`: servicio de accesibilidad
+- `sandbox`: ejecución aislada de JavaScript
 
-- `local`: modelos `.litertlm` en el teléfono con LiteRT-LM
-
-## Modelo local
-Descarga un archivo `.litertlm` de https://huggingface.co/litert-community y pulsa "Importar modelo local". Los `.gguf` no sirven.
-
-- `auto`: usa el local y, si falla, Gemini
-- `local`: nunca llama a Gemini
-- `gemini`: solo Gemini
-- `/profesor pregunta`: consulta a Gemini y guarda la respuesta como conocimiento
-
-## Investigación
-- `/investiga tema`: busca en DuckDuckGo con el navegador de la app, guarda las páginas y las resume
-- `/lee https://...`: lee una página y la guarda
-- `/fuentes tema`: muestra lo guardado con fuente, fecha y confianza
-
-## Voz y segundo plano
-- "Hablar" dicta un mensaje y "Voz" activa la lectura de respuestas
-- `/vigila tema`: cada 12 horas aproximadamente te avisa para investigarlo en el navegador
-- `/dejar tema`: deja de investigarlo
+## Compilar
+Sube todo a GitHub, incluida la carpeta `.github`. En la pestaña Actions descarga el artefacto `apk`.
 
 `app/debug.p12` es una firma solo para pruebas. No publiques APK firmados con ella.
 
-## Control del teléfono
+## Uso
+Pon tu token de Gemini en Ajustes. Para conversar escribe normal o pulsa "Hablar". "Voz" activa la lectura de respuestas.
+
+Sin token o sin Internet solo muestra lo que tenga guardado sobre la pregunta.
+
+### Memoria
+- `/recuerda dato`, `/olvida palabra`, `/fuentes tema`
+- `/respaldo`, `/restaurar`: copia en JSON sin cifrar, sin el token
+
+### Internet
+- `/investiga tema`: busca en DuckDuckGo con el navegador de la app, guarda las páginas y las resume
+- `/lee https://...`: abre una página y la guarda
+- `/vigila tema`: cada 12 horas aproximadamente te avisa para investigarlo
+- `/dejar tema`
+
+### Gemini
+- `/profesor pregunta`: guarda la respuesta como conocimiento
+- `/consumo`, `/limite 50`
+
+### Teléfono
 Activa "Control de Mi IA" en Ajustes > Accesibilidad. Cada orden pide confirmación.
 
 - `/abrir app`, `/inicio`, `/atras`
-- `/pantalla`, `/tocar texto`, `/escribir texto`, `/bajar`, `/subir`
-- `/registro`: últimas acciones
+- `/pantalla`, `/tocar texto`, `/escribir texto`, `/subir`, `/bajar`
+- `/registro`
 
-Las órdenes de pantalla actúan sobre la app que queda detrás de Mi IA.
+### Código
+- `/programa tarea`: escribe JavaScript, lo confirmas y se ejecuta, con hasta 3 intentos
+- `/js código`
 
-## Código
-- `/programa tarea`: el modelo escribe JavaScript, lo confirmas y se ejecuta; si falla, propone una corrección (máximo 3 intentos)
-- `/js código`: ejecuta tu propio JavaScript
+El código corre aislado, sin red ni acceso a archivos, con un límite de 10 segundos. Requiere Android System WebView actualizado.
 
-El código corre en un proceso aislado sin red ni acceso a tus archivos, con un límite de 10 segundos. Requiere Android System WebView actualizado.
-
-## Copias y consumo
-- `/respaldo` y `/restaurar`: copia la memoria a un archivo JSON sin cifrar. No incluye el token ni el modelo
-- `/consumo` y `/limite 50`: peticiones diarias a Gemini
-
-## Compilar
-Sube todo a GitHub (incluida la carpeta `.github`). En la pestaña Actions descarga el artefacto `apk`.
-
-## Uso
-Pon tu token en Ajustes. `/recuerda dato` guarda conocimiento y `/olvida palabra` lo borra.
-
-## Fases
-1. Chat, identidad y memoria
-2. Modelo local
-3. Investigación web y base de conocimientos con fuentes y confianza 
-4. Voz y tareas en segundo plano
-5. Control del teléfono con confirmación
-6. Ejecución de código aislada
+## Estado
+El proyecto aún no se ha compilado ni probado en un teléfono.
