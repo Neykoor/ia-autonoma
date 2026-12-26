@@ -6,7 +6,6 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.ia.core.Message
 import com.ia.core.Question
-import com.ia.core.SearchQuery
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -53,7 +52,7 @@ class MemoryStore(context: Context) : SQLiteOpenHelper(context, "memory.db", nul
     }
 
     fun recall(text: String): List<String> {
-        val query = SearchQuery.build(text)
+        val query = Question.keywords(text).filter { it.length > 2 }.take(8).joinToString(" OR ")
         if (query.isEmpty()) return emptyList()
         return readableDatabase.rawQuery(
             "SELECT content, source, created FROM knowledge WHERE knowledge MATCH ? ORDER BY created DESC LIMIT 5",
