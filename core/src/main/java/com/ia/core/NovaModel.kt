@@ -135,7 +135,7 @@ class NovaModel private constructor(
         return best.last()
     }
 
-    fun answer(question: String, temperature: Float = 0.7f): String {
+    fun answer(question: String, temperature: Float = 0.2f): String {
         val prompt = encode("Tú: ${question.take(100)}\nNova: ")
         if (prompt.isEmpty()) return ""
         val caches = caches()
